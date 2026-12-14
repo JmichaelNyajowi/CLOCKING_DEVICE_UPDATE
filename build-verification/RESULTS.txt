@@ -1,0 +1,15 @@
+Timestamp fix verification — 2026-12-14
+
+Fixed future timestamps caused by millis() | 1. A shared helper preserves the nonzero sentinel while keeping unsigned elapsed-time subtraction valid, including tick zero and rollover. Applied to all 15 instances in the ESP32 sketch.
+
+Host regression: PASS with -std=c++11 -Wall -Wextra -Werror.
+Checks reproduce the original immediate-expiry failure and verify fresh timestamps, missing/forget timeout boundaries and timer rollover.
+
+ESP32 Dev Module compilation: PASS, exit code 0, no compilation errors.
+ESP32 core 2.0.17; supplied partitions.csv.
+Flash: 988441 / 1310720 bytes (75%).
+Static RAM: 96720 / 327680 bytes (29%).
+
+Mega source unchanged; previous successful compilation: flash 56354 bytes (22%), static RAM 6016 bytes (73%).
+
+No hardware was flashed. Hardware confirmation is still required. Reopen the sketch before uploading so the IDE reloads the modified files. A new ESP32 build clears terminal records and fingerprints at first startup under the existing firmware behavior.

@@ -1,0 +1,143 @@
+--- before/ESP32_Attendance_Controller_FINAL_CLOCKING_FIXED.ino
++++ after/ESP32_Attendance_Controller_FINAL_CLOCKING_FIXED.ino
+@@ -606,7 +606,7 @@
+         Serial.println("Found " + host + " at " + answer.toString());
+       }
+       address = uint32_t(answer);
+-      foundAt = millis() | 1;
++      foundAt = nonzeroTimestamp(millis());
+     }
+     else
+     {
+--- before/PeerNetwork.h
++++ after/PeerNetwork.h
+@@ -73,10 +73,10 @@
+   if (!offSubnet(ip)) return; // Broadcasts reach this subnet.
+   int free = -1;
+   for (int i = 0; i < MAX_PROBES; ++i) {
+-    if (probes[i].added && probes[i].ip == ip) { probes[i].added = millis() | 1; return; }
++    if (probes[i].added && probes[i].ip == ip) { probes[i].added = nonzeroTimestamp(millis()); return; }
+     if (free < 0 && (!probes[i].added || millis() - probes[i].added >= REMOTE_TTL_MS)) free = i;
+   }
+-  if (free >= 0) { probes[free].ip = ip; probes[free].added = millis() | 1; }
++  if (free >= 0) { probes[free].ip = ip; probes[free].added = nonzeroTimestamp(millis()); }
+ }
+ void dropProbe(const IPAddress &ip) { for (Probe &q : probes) if (q.added && q.ip == ip) q.added = 0; }
+ bool probeLive(const Probe &q) { return q.added && millis() - q.added < REMOTE_TTL_MS; }
+@@ -125,7 +125,7 @@
+   Member *m = rosterEntry(p.id); if (!m) return;
+   bool back = memberMissing(*m);
+   if (!(m->ip == p.ip) || strncmp(m->label,p.label,2)) { m->ip = p.ip; memcpy(m->label,p.label,2); m->label[2] = 0; rosterDirty = true; }
+-  m->heard = m->known = millis() | 1; m->dated = true;
++  m->heard = m->known = nonzeroTimestamp(millis()); m->dated = true;
+   if (back) { rescans = 0; logEvent("MEMBER_BACK","label=" + String(m->label) + " ip=" + p.ip.toString()); }
+   // A unit that took this label over (TAKE_LABEL) replaces the old one, once that one is missing.
+   for (Member &o : roster) if (&o != m && o.used && o.label[0] && !strncmp(o.label,m->label,2) && memberMissing(o)) {
+@@ -169,7 +169,7 @@
+ }
+ void foreignLog(const uint8_t *id, const String &why) {
+   if (lastForeignLog && millis()-lastForeignLog < 60000) return;
+-  lastForeignLog = millis()|1;
++  lastForeignLog = nonzeroTimestamp(millis());
+   logEvent("FOREIGN_PEER","from=ESP-"+hexText(id,6)+" "+why+"; nothing accepted");
+ }
+ uint16_t makeFrame(uint8_t type, const uint8_t *requestID, const uint8_t *data, uint16_t n) {
+@@ -445,10 +445,10 @@
+     lastError=earlierError; // Stray packets must not replace a sync error.
+     bool current=!memcmp(cipherBuffer,"AT05",4);
+     bool old=!memcmp(cipherBuffer,"AT01",4)||!memcmp(cipherBuffer,"AT02",4)||!memcmp(cipherBuffer,"AT03",4)||!memcmp(cipherBuffer,"AT04",4);
+-    if(old){oldUnitAt=millis()|1;oldUnitIP=address;}
+-    if(current)keyMismatchAt=millis()|1;
++    if(old){oldUnitAt=nonzeroTimestamp(millis());oldUnitIP=address;}
++    if(current)keyMismatchAt=nonzeroTimestamp(millis());
+     if((current||old)&&(!lastKeyNotice||millis()-lastKeyNotice>30000)){
+-      lastKeyNotice=millis()|1;logEvent(current?"KEY_MISMATCH":"OLD_FIRMWARE","Ignored beacon from "+address.toString()+(current?"; check that GROUP_KEY matches":"; update that terminal"));
++      lastKeyNotice=nonzeroTimestamp(millis());logEvent(current?"KEY_MISMATCH":"OLD_FIRMWARE","Ignored beacon from "+address.toString()+(current?"; check that GROUP_KEY matches":"; update that terminal"));
+     }
+     return true;
+   }
+@@ -462,7 +462,7 @@
+   const uint8_t *data=ioBuffer+15;
+   int index=selectPeerSlot(ioBuffer+9,fleet);
+   if(index<0){
+-    if(!lastPeerLimitNotice||millis()-lastPeerLimitNotice>30000){lastPeerLimitNotice=millis()|1;logEvent("PEER_LIMIT","All "+String(MAX_PEERS)+" peer slots are occupied");}
++    if(!lastPeerLimitNotice||millis()-lastPeerLimitNotice>30000){lastPeerLimitNotice=nonzeroTimestamp(millis());logEvent("PEER_LIMIT","All "+String(MAX_PEERS)+" peer slots are occupied");}
+     return true;
+   }
+   Peer &p = peers[index];
+@@ -482,7 +482,7 @@
+   if(changed)logEvent("PEER_STATE","peer=ESP-"+hexText(p.id,6)+" member="+String(member)+" same_system="+String(sameSystem(p))+" ready="+String(p.ready)+" compatible="+String(p.compatible)+" unsent="+String(bool(flags&8)));
+   if(fleetID&&member&&fleet!=fleetID)foreignLog(p.id,"belongs to another system");
+   if(memberState==2&&systemPeer(p)&&deviceID==p.label&&(!lastLabelLog||millis()-lastLabelLog>60000)){
+-    lastLabelLog=millis()|1;logEvent("LABEL_CLASH","ESP-"+hexText(p.id,6)+" also uses label "+deviceID);notice("LABELTWICE");
++    lastLabelLog=nonzeroTimestamp(millis());logEvent("LABEL_CLASH","ESP-"+hexText(p.id,6)+" also uses label "+deviceID);notice("LABELTWICE");
+   }
+   if(systemPeer(p)&&(flags&3)==3&&!memcmp(p.digest,stateDigest,32))catalogsMatch(p);
+   if(systemPeer(p))heardMember(p);
+@@ -736,7 +736,7 @@
+ }
+ void stopScan(const char *why) {
+   if (!scanning) return;
+-  scanning = false; scanEnded = millis() | 1;
++  scanning = false; scanEnded = nonzeroTimestamp(millis());
+   if (!memberState) scanDone = true;
+   logEvent("SCAN_END",String(why) + "; packets=" + String(scanSent) + " seconds=" + String((millis() - scanStarted) / 1000));
+ }
+--- before/RecordStore.h
++++ after/RecordStore.h
+@@ -254,7 +254,7 @@
+   int i = findEntry(remote.uid);
+   if (remote.op != 1 || (i >= 0 && entries[i].op == 1) || findLocalUid(remote.uid) >= 0 || !(storageFull() || sensorFull)) return false;
+   static uint32_t lastLog = 0;
+-  if (!lastLog || millis() - lastLog > 10000) { lastLog = millis() | 1; logEvent("NO_ROOM", "uid=" + hexText(remote.uid,16) + "; no space for it here"); notice("FULL"); }
++  if (!lastLog || millis() - lastLog > 10000) { lastLog = nonzeroTimestamp(millis()); logEvent("NO_ROOM", "uid=" + hexText(remote.uid,16) + "; no space for it here"); notice("FULL"); }
+   return true;
+ }
+ // A successful search rewrites the stored print it matched, so a stored print is
+--- before/TerminalSync.h
++++ after/TerminalSync.h
+@@ -252,7 +252,7 @@
+   bool ours=false,other=false;
+   for(const Peer &p:peers)if(visibleMember(p)){if(p.fleet==fleetID)ours=true;else other=true;}
+   if(ours||!other){staleSince=0;return;}
+-  if(!staleSince){staleSince=millis()|1;return;}
++  if(!staleSince){staleSince=nonzeroTimestamp(millis());return;}
+   if(millis()-staleSince<STALE_JOIN_MS||localCount||LittleFS.exists("/at-pending")||LittleFS.exists("/at-clear"))return;
+   logEvent("JOIN_STALE","the system being joined is not visible, another is; joining that one instead");
+   if(leaveSystem())staleSince=0;
+@@ -762,13 +762,13 @@
+   }else{
+     reportError();
+     static uint32_t faultNotice=0;
+-    if(guidedSetupUI&&memberState==2&&(!fsReady||!catalogReady)&&(!faultNotice||millis()-faultNotice>600000)){faultNotice=millis()|1;notice("FAULT");}
++    if(guidedSetupUI&&memberState==2&&(!fsReady||!catalogReady)&&(!faultNotice||millis()-faultNotice>600000)){faultNotice=nonzeroTimestamp(millis());notice("FAULT");}
+     // A read-only audit must stay available when setup is blocked.
+     if(fsReady&&catalogReady&&connected&&auditRequested)serviceSensorAudit();
+   }
+   // A terminal with older firmware nearby cannot take part: say so, now and then.
+   static uint32_t oldNotice=0;
+-  if(oldUnitAt&&millis()-oldUnitAt<60000&&(!oldNotice||millis()-oldNotice>600000)){oldNotice=millis()|1;notice("OLDFW");}
++  if(oldUnitAt&&millis()-oldUnitAt<60000&&(!oldNotice||millis()-oldNotice>600000)){oldNotice=nonzeroTimestamp(millis());notice("OLDFW");}
+   reportSetupState();
+   serviceWindow=false;
+ }
+--- before/Timing.h
++++ after/Timing.h
+@@ -0,0 +1,8 @@
++#pragma once
++#include <stdint.h>
++
++// Zero means "not recorded". At tick zero, use the preceding tick modulo
++// uint32_t so elapsed-time subtraction stays valid, including at rollover.
++inline uint32_t nonzeroTimestamp(uint32_t now) {
++  return now ? now : UINT32_MAX;
++}
+--- before/Types.h
++++ after/Types.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include <Arduino.h>
++#include "Timing.h"
+ struct Profile { String name, number, position; };
+ // One shared record: a fingerprint of the system, or the deletion of one.
+ struct Entry {
